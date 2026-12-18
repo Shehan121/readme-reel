@@ -1,0 +1,19 @@
+#!/bin/bash
+# Opens the QA dashboard on AWS at http://localhost:8800 (tunnel through AWS Session Manager). Ctrl+C stops it.
+export AWS_PROFILE=droidrun-qa AWS_PAGER=""
+INSTANCE=i-0a8c206c280293d37
+URL=http://localhost:8800
+
+if lsof -tiTCP:8800 -sTCP:LISTEN > /dev/null; then
+  echo "Port 8800 is already in use (maybe the tunnel is already open). Opening $URL"
+  open "$URL"; exit 0
+fi
+if [ "$(aws sts get-caller-identity --query Account --output text 2> /dev/null)" != "221915144041" ]; then
+  echo "Signing in to AWS (approve it in the browser)..."
+  aws sso login || exit 1
+  [ "$(aws sts get-caller-identity --query Account --output text)" = "221915144041" ] || { echo "Not the QA account, stopping."; exit 1; }
+fi
+(sleep 4; open "$URL") &
+echo "Tunnel open. Dashboard: $URL  (leave this window open, Ctrl+C to stop)"
+exec aws ssm start-session --target "$INSTANCE" --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8765"],"localPortNumber":["8800"]}'
