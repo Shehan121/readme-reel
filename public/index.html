@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>readme-reel — README to GIF</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; min-height: 100vh; padding: 2rem; }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 2rem; margin-bottom: 0.5rem; color: #58a6ff; }
+  p.sub { color: #8b949e; margin-bottom: 2rem; }
+  .form-group { margin-bottom: 1.5rem; }
+  label { display: block; margin-bottom: 0.5rem; font-weight: 600; color: #c9d1d9; }
+  textarea { width: 100%; height: 200px; background: #161b22; border: 1px solid #30363d; color: #c9d1d9; border-radius: 6px; padding: 1rem; font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace; font-size: 14px; resize: vertical; }
+  textarea:focus { outline: none; border-color: #58a6ff; }
+  .row { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .row .form-group { flex: 1; min-width: 150px; }
+  input[type="text"], input[type="number"] { width: 100%; background: #161b22; border: 1px solid #30363d; color: #c9d1d9; border-radius: 6px; padding: 0.5rem 1rem; font-size: 14px; }
+  input:focus { outline: none; border-color: #58a6ff; }
+  button { background: #238636; color: #fff; border: none; padding: 0.75rem 2rem; border-radius: 6px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+  button:hover { background: #2ea043; }
+  button:disabled { background: #21262d; color: #8b949e; cursor: not-allowed; }
+  .status { margin: 1rem 0; color: #8b949e; font-size: 0.9rem; }
+  .status.error { color: #f85149; }
+  .result { margin-top: 2rem; text-align: center; }
+  .result img { max-width: 100%; border-radius: 8px; border: 1px solid #30363d; }
+  .result a { display: inline-block; margin-top: 1rem; color: #58a6ff; text-decoration: none; }
+  .result a:hover { text-decoration: underline; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #30363d; border-top-color: #58a6ff; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>readme-reel</h1>
+  <p class="sub">Turn any README.md into a 10-second dark-mode demo GIF.</p>
+
+  <div class="form-group">
+    <label for="readme">Paste your README.md content</label>
+    <textarea id="readme" placeholder="# My Project&#10;&#10;A short description of what it does.&#10;&#10;```bash&#10;npm install my-project&#10;npm start&#10;```"></textarea>
+  </div>
+
+  <div class="form-group">
+    <label for="url">Live URL to screenshot (optional)</label>
+    <input type="text" id="url" placeholder="https://yoursite.com">
+  </div>
+
+  <div class="row">
+    <div class="form-group">
+      <label for="width">Width</label>
+      <input type="number" id="width" value="960">
+    </div>
+    <div class="form-group">
+      <label for="height">Height</label>
+      <input type="number" id="height" value="540">
+    </div>
+    <div class="form-group">
+      <label for="fps">FPS</label>
+      <input type="number" id="fps" value="12">
+    </div>
+  </div>
+
+  <button id="generate">Generate GIF</button>
+  <div class="status" id="status"></div>
+
+  <div class="result" id="result" style="display:none;">
+    <img id="preview" src="" alt="Generated GIF">
+    <br>
+    <a id="download" href="#" download="demo.gif">Download GIF</a>
+  </div>
+</div>
+
+<script>
+const btn = document.getElementById('generate');
+const status = document.getElementById('status');
+const result = document.getElementById('result');
+const preview = document.getElementById('preview');
+const download = document.getElementById('download');
+
+btn.addEventListener('click', async () => {
+  const readme = document.getElementById('readme').value;
+  if (!readme.trim()) {
+    status.textContent = 'Please paste your README content.';
+    status.className = 'status error';
+    return;
+  }
+
+  btn.disabled = true;
+  status.innerHTML = '<span class="spinner"></span>Generating GIF... this takes about 15-30 seconds.';
+  status.className = 'status';
+  result.style.display = 'none';
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        readme,
+        url: document.getElementById('url').value,
+        width: document.getElementById('width').value,
+        height: document.getElementById('height').value,
+        fps: document.getElementById('fps').value
+      })
+    });
+
+    if (!res.ok) {
+      const data = await res.json();
+      throw new Error(data.error || 'Generation failed');
+    }
+
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    preview.src = blobUrl;
+    download.href = blobUrl;
+    result.style.display = 'block';
+    status.textContent = 'Done! GIF generated successfully.';
+    status.className = 'status';
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+    status.className = 'status error';
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
