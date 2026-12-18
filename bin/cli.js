@@ -1,79 +1,71 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
-import { generateDemoEvents } from '/Users/shehan/src/demo.js';
-import { blame } from '/Users/shehan/src/blame.js';
-import { topOffenders } from '/Users/shehan/src/report.js';
-import { resolveScopedDirs } from '/Users/shehan/src/paths.js';
-import { scanLogs } from '/Users/shehan/src/scanner.js';
+import { parseReadme } from '../src/parseReadme.js';
+import { generateTemplate } from '../src/template.js';
+import { render } from '../src/render.js';
+import { chromium } from 'playwright';
 
 const program = new Command();
 
 program
-  .name('token-blame')
-  .description('Scan local coding-agent session logs and print a Top-N Offenders Report')
-  .option('--days <number>', 'Only include events newer than this many days (default: 7)', parseInt, 7)
-  .option('--source <all|claude|codex|gemini>', 'Which agent source to scan (default: all)', 'all')
-  .option('--dir <path>', 'Custom log root to scan instead of default locations', null)
-  .option('--top <number>', 'Number of top offenders to print (default: 5)', parseInt, 5)
-  .option('--json', 'Print machine-readable JSON instead of a table')
-  .option('--demo', 'Generate realistic synthetic in-memory events and report on them', false)
-  .parse(process.argv);
+  .name('readme-reel')
+  .description('Turn a README.md into a 10-second dark-mode demo GIF')
+  .argument('[readmePath]', 'Path to README.md', './README.md')
+  .option('--url <url>', 'URL to screenshot and embed in scene 2')
+  .option('--out <path>', 'Output GIF path', './demo.gif')
+  .option('--mp4 <path>', 'Also export H.264 MP4')
+  .option('--fps <number>', 'Frames per second', '12')
+  .option('--width <number>', 'Width in pixels', '960')
+  .option('--height <number>', 'Height in pixels', '540')
+  .parse();
 
-const options = program.opts();
+const opts = program.opts();
+const readmePath = program.args[0] || './README.md';
+const fps = parseInt(opts.fps, 10);
+const width = parseInt(opts.width, 10);
+const height = parseInt(opts.height, 10);
 
-function daysAgo(days) {
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  return cutoff;
-}
-
-async function main() {
-  if (options.demo) {
-    const events = generateDemoEvents(daysAgo(options.days), options.source);
-    const grouped = blame(events);
-    if (options.json) {
-      console.log(JSON.stringify({ offenders: topOffenders(grouped, options.top), totalEvents: events.length }, null, 2));
-    } else {
-      topOffenders(grouped, options.top, { json: false, includeSummary: true });
-    }
-    return;
-  }
-
-  const allowedSources = ['all', 'claude', 'codex', 'gemini'];
-  if (!allowedSources.includes(options.source)) {
-    console.error(`Invalid --source "${options.source}". Allowed: ${allowedSources.join(', ')}`);
-    process.exit(1);
-  }
-
-  const cutoff = daysAgo(options.days);
-  let dirs;
-
-  if (options.dir) {
-    dirs = [options.dir];
-  } else {
-    dirs = resolveScopedDirs(options.source);
-  }
-
-  if (dirs.length === 0) {
-    console.log('No log directories found for the requested source. Try --demo to see a sample report, or --dir <path> to point at a log folder.');
-    process.exit(0);
-  }
-
-  const events = await scanLogs(dirs, options.source, cutoff);
-
-  if (events.length === 0) {
-    console.log('No events found. Try --demo for a sample report, or widen --days.');
-    process.exit(0);
-  }
-
-  const grouped = blame(events);
-  if (options.json) {
-    console.log(JSON.stringify({ offenders: topOffenders(grouped, options.top), totalEvents: events.length, scannedDirs: dirs }, null, 2));
-  } else {
-    topOffenders(grouped, options.top, { json: false, includeSummary: true });
-  }
-}
-
-main().catch((err) => {
-  console.error('token-blame failed:', err.message);
+// Parse README
+let parsed;
+try {
+  parsed = parseReadme(readmePath);
+} catch (e) {
+  console.error(`Error: ${e.message}`);
   process.exit(1);
+}
+
+// Capture URL screenshot if provided
+let urlScreenshot = null;
+if (opts.url) {
+  try {
+    const browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.goto(opts.url, { waitUntil: 'networkidle', timeout: 30000 });
+    const buffer = await page.screenshot({ type: 'png' });
+    urlScreenshot = `data:image/png;base64,${buffer.toString('base64')}`;
+    await browser.close();
+  } catch (e) {
+    console.error(`Warning: Could not capture screenshot of ${opts.url}: ${e.message}`);
+  }
+}
+
+// Generate template
+const html = generateTemplate({
+  title: parsed.title || 'Demo',
+  tagline: parsed.tagline || '',
+  commands: parsed.commands,
+  urlScreenshot,
+  width,
+  height,
+  fps
+});
+
+// Render
+await render({
+  html,
+  width,
+  height,
+  fps,
+  outPath: opts.out,
+  mp4Path: opts.mp4
 });

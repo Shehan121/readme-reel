@@ -1,18 +1,16 @@
 {
-  "name": "token-blame",
+  "name": "readme-reel",
   "version": "1.0.0",
-  "description": "CLI to scan local coding-agent session logs and print a Top-N Offenders Report of context-window token burners.",
+  "description": "Turn a README.md into a 10-second dark-mode demo GIF",
   "type": "module",
   "bin": {
-    "token-blame": "./bin/cli.js"
-  },
-  "scripts": {
-    "demo": "node bin/cli.js --demo"
+    "readme-reel": "./bin/cli.js"
   },
   "dependencies": {
-    "commander": "^12.0.0"
+    "commander": "^12.0.0",
+    "playwright": "^1.49.0"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=18"
   }
 }
